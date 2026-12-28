@@ -1,0 +1,52 @@
+name: Reusable Prune gh-pages
+
+on:
+  workflow_call:
+    inputs:
+      keep_count:
+        required: false
+        type: number
+        default: 10
+
+jobs:
+  prune:
+    runs-on: ubuntu-24.04
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: gh-pages
+          fetch-depth: 0
+      - name: Keep most recent ${{ inputs.keep_count }} PR report directories
+        run: |
+          if [ ! -d "pr" ]; then
+            echo "No pr/ directory found on gh-pages."
+            exit 0
+          fi
+          # Sort pr/* directories by most recent git commit timestamp (newest first)
+          DIRS=$(for d in pr/*/; do
+            [ -d "$d" ] || continue
+            TS=$(git log -1 --format="%ct" -- "$d" 2>/dev/null || echo "0")
+            echo "$TS $d"
+          done | sort -rn | awk '{print $2}')
+
+          COUNT=0
+          CHANGED=false
+          for d in $DIRS; do
+            COUNT=$((COUNT + 1))
+            if [ "$COUNT" -gt "${{ inputs.keep_count }}" ]; then
+              echo "Removing old report directory: $d"
+              git rm -rf "$d"
+              CHANGED=true
+            fi
+          done
+
+          if [ "$CHANGED" = "true" ]; then
+            git config user.name "github-actions[bot]"
+            git config user.email "github-actions[bot]@users.noreply.github.com"
+            git commit -m "chore: prune gh-pages pr reports (keep ${{ inputs.keep_count }})"
+            git push origin gh-pages
+          else
+            echo "Fewer than or equal to ${{ inputs.keep_count }} directories; nothing to prune."
+          fi

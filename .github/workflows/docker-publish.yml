@@ -1,0 +1,198 @@
+name: Reusable Docker Multi-Arch Publish
+
+on:
+  workflow_call:
+    inputs:
+      component_dir:
+        required: true
+        type: string
+      image_name:
+        required: true
+        type: string
+      dockerfile_path:
+        required: false
+        type: string
+        default: ""
+      context_dir:
+        required: false
+        type: string
+        default: ""
+      deployment_name:
+        required: false
+        type: string
+        default: ""
+      namespace:
+        required: false
+        type: string
+        default: "data-agent-dev"
+      publish_rust_docs:
+        required: false
+        type: boolean
+        default: false
+
+jobs:
+  check-image:
+    runs-on: ubuntu-24.04
+    permissions:
+      contents: read
+      packages: read
+    outputs:
+      content_sha: ${{ steps.sha.outputs.content_sha }}
+      exists: ${{ steps.inspect.outputs.exists }}
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+      - name: Compute content SHA
+        id: sha
+        run: |
+          CONTENT_SHA=$(git log -1 --format=%H -- "${{ inputs.component_dir }}")
+          echo "content_sha=$CONTENT_SHA" >> "$GITHUB_OUTPUT"
+      - uses: docker/login-action@v3
+        with:
+          registry: ghcr.io
+          username: ${{ github.actor }}
+          password: ${{ secrets.GITHUB_TOKEN }}
+      - name: Check if image exists
+        id: inspect
+        run: |
+          if docker manifest inspect "${{ inputs.image_name }}:sha-${{ steps.sha.outputs.content_sha }}" >/dev/null 2>&1; then
+            echo "exists=true" >> "$GITHUB_OUTPUT"
+          else
+            echo "exists=false" >> "$GITHUB_OUTPUT"
+          fi
+
+  build:
+    needs: check-image
+    if: needs.check-image.outputs.exists != 'true'
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - platform: linux/amd64
+            runner: ubuntu-24.04
+            arch: amd64
+          - platform: linux/arm64
+            runner: ubuntu-24.04-arm
+            arch: arm64
+    runs-on: ${{ matrix.runner }}
+    permissions:
+      contents: read
+      packages: write
+    steps:
+      - uses: actions/checkout@v4
+      - uses: docker/setup-buildx-action@v3
+      - uses: docker/login-action@v3
+        with:
+          registry: ghcr.io
+          username: ${{ github.actor }}
+          password: ${{ secrets.GITHUB_TOKEN }}
+      - name: Build and push by digest
+        id: build
+        uses: docker/build-push-action@v7
+        with:
+          context: ${{ inputs.context_dir != '' && inputs.context_dir || inputs.component_dir }}
+          file: ${{ inputs.dockerfile_path != '' && inputs.dockerfile_path || format('{0}/Dockerfile', inputs.component_dir) }}
+          platforms: ${{ matrix.platform }}
+          outputs: type=image,name=${{ inputs.image_name }},push-by-digest=true,name-canonical=true,push=true
+          cache-from: type=gha,scope=${{ inputs.image_name }}-${{ matrix.arch }}
+          cache-to: ${{ github.ref == 'refs/heads/main' && format('type=gha,mode=max,scope={0}-{1}', inputs.image_name, matrix.arch) || '' }}
+      - name: Export digest
+        run: |
+          mkdir -p /tmp/digests
+          digest="${{ steps.build.outputs.digest }}"
+          touch "/tmp/digests/${digest#sha256:}"
+      - uses: actions/upload-artifact@v6
+        with:
+          name: digests-${{ matrix.arch }}
+          path: /tmp/digests/*
+          if-no-files-found: error
+          retention-days: 1
+
+  merge:
+    needs: [check-image, build]
+    if: needs.check-image.outputs.exists != 'true'
+    runs-on: ubuntu-24.04
+    permissions:
+      contents: read
+      packages: write
+    steps:
+      - uses: actions/download-artifact@v6
+        with:
+          path: /tmp/digests
+          pattern: digests-*
+          merge-multiple: true
+      - uses: docker/setup-buildx-action@v3
+      - uses: docker/login-action@v3
+        with:
+          registry: ghcr.io
+          username: ${{ github.actor }}
+          password: ${{ secrets.GITHUB_TOKEN }}
+      - name: Create multi-arch manifest
+        run: |
+          TAGS="-t ${{ inputs.image_name }}:sha-${{ needs.check-image.outputs.content_sha }}"
+          if [ "${{ github.ref }}" = "refs/heads/main" ]; then
+            TAGS="$TAGS -t ${{ inputs.image_name }}:main -t ${{ inputs.image_name }}:latest"
+          fi
+          docker buildx imagetools create $TAGS \
+            $(printf '${{ inputs.image_name }}@sha256:%s ' $(ls /tmp/digests))
+
+  retag:
+    needs: check-image
+    if: needs.check-image.outputs.exists == 'true' && github.ref == 'refs/heads/main'
+    runs-on: ubuntu-24.04
+    permissions:
+      contents: read
+      packages: write
+    steps:
+      - uses: docker/setup-buildx-action@v3
+      - uses: docker/login-action@v3
+        with:
+          registry: ghcr.io
+          username: ${{ github.actor }}
+          password: ${{ secrets.GITHUB_TOKEN }}
+      - name: Retag existing SHA image to main and latest
+        run: |
+          docker buildx imagetools create \
+            -t "${{ inputs.image_name }}:main" \
+            -t "${{ inputs.image_name }}:latest" \
+            "${{ inputs.image_name }}:sha-${{ needs.check-image.outputs.content_sha }}"
+
+  rollout-dev:
+    needs: [check-image, merge, retag]
+    if: |
+      always() &&
+      github.ref == 'refs/heads/main' &&
+      inputs.deployment_name != '' &&
+      (needs.merge.result == 'success' || needs.retag.result == 'success')
+    runs-on: polecatworks-runner
+    steps:
+      - name: Rollout restart dev deployment
+        run: kubectl rollout restart "deployment/${{ inputs.deployment_name }}" -n "${{ inputs.namespace }}"
+
+  docs:
+    needs: [check-image, merge, retag]
+    if: |
+      always() &&
+      inputs.publish_rust_docs &&
+      github.ref == 'refs/heads/main' &&
+      (needs.merge.result == 'success' || needs.retag.result == 'success')
+    runs-on: ubuntu-24.04
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/checkout@v4
+      - uses: dtolnay/rust-toolchain@stable
+      - uses: Swatinem/rust-cache@v2
+        with:
+          workspaces: ${{ inputs.component_dir }}
+      - name: Build Rust docs
+        working-directory: ${{ inputs.component_dir }}
+        run: cargo doc --no-deps
+      - name: Deploy docs to gh-pages
+        uses: peaceiris/actions-gh-pages@v4
+        with:
+          github_token: ${{ secrets.GITHUB_TOKEN }}
+          publish_dir: ${{ inputs.component_dir }}/target/doc
+          destination_dir: docs/rust
+          keep_files: true

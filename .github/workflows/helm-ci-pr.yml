@@ -1,0 +1,17 @@
+name: Reusable Helm CI (PR)
+
+on:
+  workflow_call:
+    inputs:
+      chart_path:
+        required: true
+        type: string
+
+jobs:
+  helm-lint:
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@v4
+      - uses: azure/setup-helm@v4
+      - name: Lint Helm chart
+        run: helm lint ${{ inputs.chart_path }}

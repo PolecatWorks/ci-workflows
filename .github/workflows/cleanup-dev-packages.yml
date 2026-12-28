@@ -1,0 +1,34 @@
+name: Reusable Cleanup Dev Packages
+
+on:
+  workflow_call:
+    inputs:
+      packages_json:
+        required: true
+        type: string
+      cut_off:
+        required: false
+        type: string
+        default: "2 weeks ago"
+
+jobs:
+  cleanup:
+    runs-on: ubuntu-24.04
+    permissions:
+      packages: write
+    strategy:
+      fail-fast: false
+      matrix:
+        package: ${{ fromJson(inputs.packages_json) }}
+    steps:
+      - name: Clean up old dev versions
+        uses: snok/container-retention-policy@v3.1.0
+        with:
+          account-type: org
+          org-name: ${{ github.repository_owner }}
+          package-name: ${{ matrix.package }}
+          package-type: container
+          cut-off: ${{ inputs.cut_off }}
+          keep-at-least: 1
+          skip-tags: main,latest,*.*.*,v*.*.*
+          token: ${{ secrets.GITHUB_TOKEN }}

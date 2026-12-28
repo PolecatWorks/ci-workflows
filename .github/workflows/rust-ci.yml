@@ -1,0 +1,99 @@
+name: Reusable Rust CI
+
+on:
+  workflow_call:
+    inputs:
+      working_dir:
+        required: true
+        type: string
+      postgres_image:
+        required: false
+        type: string
+        default: ""
+      postgres_db:
+        required: false
+        type: string
+        default: "test"
+      postgres_user:
+        required: false
+        type: string
+        default: "postgres"
+      postgres_password:
+        required: false
+        type: string
+        default: "postgres"
+      run_fmt:
+        required: false
+        type: boolean
+        default: true
+      run_clippy:
+        required: false
+        type: boolean
+        default: true
+      test_args:
+        required: false
+        type: string
+        default: "-- --test-threads=1"
+
+jobs:
+  test-without-db:
+    if: inputs.postgres_image == ''
+    runs-on: ubuntu-24.04
+    defaults:
+      run:
+        working-directory: ${{ inputs.working_dir }}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: dtolnay/rust-toolchain@stable
+        with:
+          components: rustfmt, clippy
+      - uses: Swatinem/rust-cache@v2
+        with:
+          workspaces: ${{ inputs.working_dir }}
+      - name: Check formatting
+        if: inputs.run_fmt
+        run: cargo fmt --check
+      - name: Run clippy
+        if: inputs.run_clippy
+        run: cargo clippy --all-targets --all-features -- -D warnings
+      - name: Run tests
+        run: cargo test ${{ inputs.test_args }}
+
+  test-with-db:
+    if: inputs.postgres_image != ''
+    runs-on: ubuntu-24.04
+    defaults:
+      run:
+        working-directory: ${{ inputs.working_dir }}
+    services:
+      postgres:
+        image: ${{ inputs.postgres_image }}
+        env:
+          POSTGRES_USER: ${{ inputs.postgres_user }}
+          POSTGRES_PASSWORD: ${{ inputs.postgres_password }}
+          POSTGRES_DB: ${{ inputs.postgres_db }}
+        ports:
+          - 5432:5432
+        options: >-
+          --health-cmd pg_isready
+          --health-interval 10s
+          --health-timeout 5s
+          --health-retries 5
+    env:
+      DATABASE_URL: postgres://${{ inputs.postgres_user }}:${{ inputs.postgres_password }}@localhost:5432/${{ inputs.postgres_db }}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: dtolnay/rust-toolchain@stable
+        with:
+          components: rustfmt, clippy
+      - uses: Swatinem/rust-cache@v2
+        with:
+          workspaces: ${{ inputs.working_dir }}
+      - name: Check formatting
+        if: inputs.run_fmt
+        run: cargo fmt --check
+      - name: Run clippy
+        if: inputs.run_clippy
+        run: cargo clippy --all-targets --all-features -- -D warnings
+      - name: Run tests
+        run: cargo test ${{ inputs.test_args }}

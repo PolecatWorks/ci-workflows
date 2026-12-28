@@ -1,0 +1,38 @@
+name: Reusable Helm Release
+
+on:
+  workflow_call:
+    inputs:
+      chart_path:
+        required: true
+        type: string
+
+jobs:
+  helm-release:
+    runs-on: ubuntu-24.04
+    permissions:
+      contents: read
+      packages: write
+    steps:
+      - uses: actions/checkout@v4
+      - uses: azure/setup-helm@v4
+      - name: Validate SemVer tag
+        run: |
+          TAG="${GITHUB_REF#refs/tags/}"
+          if ! [[ "$TAG" =~ ^[0-9]+\.[0-9]+\.[0-9]+$ ]]; then
+            echo "Error: Tag '$TAG' is not a valid SemVer (X.Y.Z)"
+            exit 1
+          fi
+          echo "RELEASE_TAG=$TAG" >> "$GITHUB_ENV"
+      - name: Set Chart.yaml version
+        run: |
+          sed -i "s/^version: .*/version: ${RELEASE_TAG}/" ${{ inputs.chart_path }}/Chart.yaml
+      - name: Lint Helm chart
+        run: helm lint ${{ inputs.chart_path }}
+      - name: Log in to GHCR
+        run: echo "${{ secrets.GITHUB_TOKEN }}" | helm registry login ghcr.io -u "${{ github.actor }}" --password-stdin
+      - name: Push Helm chart
+        uses: bsord/helm-push@v4
+        with:
+          chart: ${{ inputs.chart_path }}
+          registry: oci://ghcr.io/${{ github.repository }}/helm

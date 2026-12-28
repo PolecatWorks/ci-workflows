@@ -1,0 +1,32 @@
+name: Reusable Helm CI (main)
+
+on:
+  workflow_call:
+    inputs:
+      chart_path:
+        required: true
+        type: string
+
+jobs:
+  helm-publish:
+    runs-on: ubuntu-24.04
+    permissions:
+      contents: read
+      packages: write
+    steps:
+      - uses: actions/checkout@v4
+      - uses: azure/setup-helm@v4
+      - name: Lint Helm chart
+        run: helm lint ${{ inputs.chart_path }}
+      - name: Stamp dev version
+        run: |
+          TIMESTAMP=$(date -u +"%Y%m%d%H%M%S")
+          SHORT_SHA=$(git rev-parse --short HEAD)
+          sed -i "s/^version: \(.*\)/version: \1-main-${TIMESTAMP}-${SHORT_SHA}/" ${{ inputs.chart_path }}/Chart.yaml
+      - name: Log in to GHCR
+        run: echo "${{ secrets.GITHUB_TOKEN }}" | helm registry login ghcr.io -u "${{ github.actor }}" --password-stdin
+      - name: Push Helm chart
+        uses: bsord/helm-push@v4
+        with:
+          chart: ${{ inputs.chart_path }}
+          registry: oci://ghcr.io/${{ github.repository }}/helm
