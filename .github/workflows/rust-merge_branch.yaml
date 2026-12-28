@@ -1,0 +1,30 @@
+name: Reusable Rust Merge Branch (Docs)
+
+on:
+  workflow_call:
+    inputs:
+      working_dir:
+        required: true
+        type: string
+
+jobs:
+  docs:
+    runs-on: ubuntu-24.04
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/checkout@v4
+      - uses: dtolnay/rust-toolchain@stable
+      - uses: Swatinem/rust-cache@v2
+        with:
+          workspaces: ${{ inputs.working_dir }}
+      - name: Build Rust docs
+        working-directory: ${{ inputs.working_dir }}
+        run: cargo doc --no-deps
+      - name: Deploy docs to gh-pages
+        uses: peaceiris/actions-gh-pages@v4
+        with:
+          github_token: ${{ secrets.GITHUB_TOKEN }}
+          publish_dir: ${{ inputs.working_dir }}/target/doc
+          destination_dir: docs/rust
+          keep_files: true

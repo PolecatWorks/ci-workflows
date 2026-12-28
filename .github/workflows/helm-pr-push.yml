@@ -8,7 +8,7 @@ on:
         type: string
 
 jobs:
-  helm-lint:
+  helm-test:
     runs-on: ubuntu-24.04
     steps:
       - uses: actions/checkout@v4

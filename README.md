@@ -21,12 +21,12 @@ sequenceDiagram
     PR->>PR: helm-ci-pr.yml (helm lint)
     Dev->>MQ: Add PR to Merge Queue
     MQ->>MQ: skip-merge-queue.yml (stubs PR checks)
-    MQ->>GHCR: docker-publish.yml (runs tests in Dockerfile,<br/>builds amd64+arm64, pushes :sha-CONTENT_SHA)
+    MQ->>GHCR: docker-merge_group.yaml (runs tests in Dockerfile,<br/>builds amd64+arm64, pushes :sha-CONTENT_SHA)
     MQ->>K8s: integration-test.yaml (Garden + Robot Framework<br/>in ephemeral pr-N namespace, publishes gh-pages report)
     MQ->>Main: Merge to main
-    Main->>GHCR: docker-publish.yml (retags :sha-CONTENT_SHA -> :main, :latest)
-    Main->>K8s: docker-publish.yml (rollout-dev: kubectl rollout restart)
-    Main->>GHCR: helm-ci-main.yml (pushes -main-timestamp-sha OCI chart)
+    Main->>GHCR: docker-merge_group.yaml (retags :sha-CONTENT_SHA -> :main, :latest)
+    Main->>K8s: docker-merge_group.yaml (rollout-dev: kubectl rollout restart)
+    Main->>GHCR: helm-merge_group.yaml (pushes -main-timestamp-sha OCI chart)
     Dev->>Main: Push SemVer tag (e.g. 1.2.3)
     Main->>GHCR: docker-release.yml (retags :sha-CONTENT_SHA -> :1.2.3)
     Main->>GHCR: helm-release.yml (pushes :1.2.3 OCI chart)
@@ -59,19 +59,19 @@ jobs:
       test_command: "npm run test -- --watch=false --browsers=ChromeHeadless"
 ```
 
-### 2. `docker-publish.yml` (Merge Queue Build & `main` Rollout)
+### 2. `docker-merge_group.yaml` (Merge Queue Build & `main` Rollout)
 - **What it does**:
   1. `check-image`: Computes `CONTENT_SHA` from `git log -1 --format=%H -- <component_dir>` and inspects GHCR for `:sha-<CONTENT_SHA>`.
   2. `build` (skipped if image exists): Builds `linux/amd64` and `linux/arm64` in parallel (running tests inside the `Dockerfile`) and pushes by digest.
   3. `merge` / `retag`: Creates the multi-arch manifest `:sha-<CONTENT_SHA>`, and on `push` to `main` also tags `:main` and `:latest`.
   4. `rollout-dev` (on `main` if `deployment_name` is set): Runs `kubectl rollout restart` on `polecatworks-runner`.
   5. `docs` (optional, on `main` if `publish_rust_docs: true`): Builds `cargo doc --no-deps` and deploys to `gh-pages` (`docs/rust`).
-- **How to use**: Call from `.github/workflows/*-docker-publish.yml` on `merge_group`, `push` (`main`), and `workflow_dispatch`:
+- **How to use**: Call from `.github/workflows/*-docker-merge_group.yaml` on `merge_group`, `push` (`main`), and `workflow_dispatch`:
 
 ```yaml
 jobs:
   docker:
-    uses: polecatworks/ci-workflows/.github/workflows/docker-publish.yml@main
+    uses: polecatworks/ci-workflows/.github/workflows/docker-merge_group.yaml@main
     with:
       component_dir: graphrag-container
       image_name: ghcr.io/polecatworks/graphrag
@@ -95,29 +95,29 @@ jobs:
     secrets: inherit
 ```
 
-### 4. `helm-ci-pr.yml`, `helm-ci-main.yml`, & `helm-release.yml`
+### 4. `helm-ci-pr.yml`, `helm-merge_group.yaml`, & `helm-release.yml`
 - **What `helm-ci-pr.yml` does**: Runs `helm lint` on `chart_path`.
-- **What `helm-ci-main.yml` does**: Lints the chart, appends `-main-<YYYYMMDDHHMMSS>-<short_sha>` to `Chart.yaml` `version`, and pushes to `oci://ghcr.io/<owner>/<repo>/helm`.
+- **What `helm-merge_group.yaml` does**: Lints the chart, appends `-main-<YYYYMMDDHHMMSS>-<short_sha>` to `Chart.yaml` `version`, and pushes to `oci://ghcr.io/<owner>/<repo>/helm`.
 - **What `helm-release.yml` does**: Validates SemVer `X.Y.Z`, sets `Chart.yaml` `version` to `<tag>`, lints, and pushes to `oci://ghcr.io/<owner>/<repo>/helm`.
 - **How to use**: Call from `helm-ci-pr.yaml` (`pull_request`), `helm-ci-main.yaml` (`push` to `main`), and `helm-release.yml` (`push` tags `*.*.*`):
 
 ```yaml
 jobs:
   helm:
-    uses: polecatworks/ci-workflows/.github/workflows/helm-ci-main.yml@main # or helm-ci-pr.yml / helm-release.yml
+    uses: polecatworks/ci-workflows/.github/workflows/helm-merge_group.yaml@main # or helm-ci-pr.yml / helm-release.yml
     with:
       chart_path: charts/graphrag
-    secrets: inherit # required for helm-ci-main.yml and helm-release.yml
+    secrets: inherit # required for helm-merge_group.yaml and helm-release.yml
 ```
 
-### 5. `cleanup-dev-packages.yml` (GHCR Retention)
+### 5. `prune-dev-packages.yml` (GHCR Retention)
 - **What it does**: Runs a matrix over `packages_json` using `snok/container-retention-policy@v3.1.0` to delete GHCR container versions older than `cut_off` (default `2 weeks ago`), keeping at least 1, skipping `main,latest,*.*.*,v*.*.*`, and preserving the `linux/amd64` and `linux/arm64` child digest manifests referenced by those kept tags.
-- **How to use**: Call from `.github/workflows/cleanup-dev-packages.yml` on `schedule` (`0 0 * * *`):
+- **How to use**: Call from `.github/workflows/prune-dev-packages.yml` on `schedule` (`0 0 * * *`):
 
 ```yaml
 jobs:
   cleanup:
-    uses: polecatworks/ci-workflows/.github/workflows/cleanup-dev-packages.yml@main
+    uses: polecatworks/ci-workflows/.github/workflows/prune-dev-packages.yml@main
     with:
       packages_json: '["graphrag","graphrag/helm/graphrag"]'
     secrets: inherit
