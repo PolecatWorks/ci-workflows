@@ -103,7 +103,7 @@ jobs:
       - name: Run tests
         run: cargo test ${{ inputs.test_args }}
 
-  rust-ci:
+  tests-complete:
     needs: [lint, test-without-db, test-with-db]
     if: always()
     runs-on: ubuntu-24.04

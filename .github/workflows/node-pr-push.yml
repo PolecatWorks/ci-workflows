@@ -40,3 +40,16 @@ jobs:
       - name: Build
         if: inputs.build_command != ''
         run: ${{ inputs.build_command }}
+
+  tests-complete:
+    needs: [test-and-build]
+    if: always()
+    runs-on: ubuntu-24.04
+    steps:
+      - name: Verify all Node CI jobs
+        run: |
+          if [ "${{ needs.test-and-build.result }}" != "success" ] && [ "${{ needs.test-and-build.result }}" != "skipped" ]; then
+            echo "Node CI failed (result: ${{ needs.test-and-build.result }})"
+            exit 1
+          fi
+          echo "All Node CI checks passed."

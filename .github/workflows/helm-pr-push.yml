@@ -15,3 +15,16 @@ jobs:
       - uses: azure/setup-helm@v4
       - name: Lint Helm chart
         run: helm lint ${{ inputs.chart_path }}
+
+  tests-complete:
+    needs: [helm-test]
+    if: always()
+    runs-on: ubuntu-24.04
+    steps:
+      - name: Verify all Helm CI jobs
+        run: |
+          if [ "${{ needs.helm-test.result }}" != "success" ] && [ "${{ needs.helm-test.result }}" != "skipped" ]; then
+            echo "Helm CI failed (result: ${{ needs.helm-test.result }})"
+            exit 1
+          fi
+          echo "All Helm CI checks passed."
