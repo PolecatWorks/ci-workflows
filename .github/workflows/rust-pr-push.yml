@@ -36,6 +36,37 @@ on:
         default: "-- --test-threads=1"
 
 jobs:
+  fmt:
+    if: inputs.run_fmt
+    runs-on: ubuntu-24.04
+    defaults:
+      run:
+        working-directory: ${{ inputs.working_dir }}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: dtolnay/rust-toolchain@stable
+        with:
+          components: rustfmt
+      - name: Check formatting
+        run: cargo fmt --check
+
+  clippy:
+    if: inputs.run_clippy
+    runs-on: ubuntu-24.04
+    defaults:
+      run:
+        working-directory: ${{ inputs.working_dir }}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: dtolnay/rust-toolchain@stable
+        with:
+          components: clippy
+      - uses: Swatinem/rust-cache@v2
+        with:
+          workspaces: ${{ inputs.working_dir }}
+      - name: Run clippy
+        run: cargo clippy --all-targets --all-features -- -D warnings
+
   test-without-db:
     if: inputs.postgres_image == ''
     runs-on: ubuntu-24.04
@@ -45,17 +76,9 @@ jobs:
     steps:
       - uses: actions/checkout@v4
       - uses: dtolnay/rust-toolchain@stable
-        with:
-          components: rustfmt, clippy
       - uses: Swatinem/rust-cache@v2
         with:
           workspaces: ${{ inputs.working_dir }}
-      - name: Check formatting
-        if: inputs.run_fmt
-        run: cargo fmt --check
-      - name: Run clippy
-        if: inputs.run_clippy
-        run: cargo clippy --all-targets --all-features -- -D warnings
       - name: Run tests
         run: cargo test ${{ inputs.test_args }}
 
@@ -84,16 +107,23 @@ jobs:
     steps:
       - uses: actions/checkout@v4
       - uses: dtolnay/rust-toolchain@stable
-        with:
-          components: rustfmt, clippy
       - uses: Swatinem/rust-cache@v2
         with:
           workspaces: ${{ inputs.working_dir }}
-      - name: Check formatting
-        if: inputs.run_fmt
-        run: cargo fmt --check
-      - name: Run clippy
-        if: inputs.run_clippy
-        run: cargo clippy --all-targets --all-features -- -D warnings
       - name: Run tests
         run: cargo test ${{ inputs.test_args }}
+
+  rust-ci:
+    needs: [fmt, clippy, test-without-db, test-with-db]
+    if: always()
+    runs-on: ubuntu-24.04
+    steps:
+      - name: Verify all Rust CI jobs
+        run: |
+          for res in "${{ needs.fmt.result }}" "${{ needs.clippy.result }}" "${{ needs.test-without-db.result }}" "${{ needs.test-with-db.result }}"; do
+            if [ "$res" != "success" ] && [ "$res" != "skipped" ]; then
+              echo "Rust CI failed (result: $res)"
+              exit 1
+            fi
+          done
+          echo "All Rust CI checks passed."
