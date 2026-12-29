@@ -8,7 +8,24 @@ on:
         type: string
 
 jobs:
+  check-paths:
+    runs-on: ubuntu-24.04
+    outputs:
+      changed: ${{ steps.filter.outputs.changed }}
+    steps:
+      - uses: actions/checkout@v6
+      - uses: dorny/paths-filter@v4
+        id: filter
+        with:
+          ref: ${{ github.event.merge_group.base_ref || github.ref }}
+          filters: |
+            changed:
+              - '${{ inputs.chart_path }}/**'
+              - '.github/workflows/merge_group.yaml'
+
   helm-publish:
+    needs: check-paths
+    if: needs.check-paths.outputs.changed == 'true'
     runs-on: ubuntu-24.04
     permissions:
       contents: read
