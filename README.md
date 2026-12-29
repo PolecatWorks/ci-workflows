@@ -138,3 +138,24 @@ jobs:
       keep_count: 10
     secrets: inherit
 ```
+
+
+## Workflow Patterns & Operational Gotchas
+
+### 1. PR vs. Merge Queue Split
+- **PR (`pull_request`)**: Runs fast lint and unit/DB tests only (`backend-test`, `frontend-test`, `helm-test`).
+- **Merge Queue (`merge_group`)**: Builds Docker & Helm artifacts (including in-Docker tests) and runs Garden integration tests.
+
+### 2. Helm OCI Push
+- Use `helm package` + `helm push` directly after `helm registry login ghcr.io` instead of `bsord/helm-push@v4`.
+- Always lowercase `${{ github.repository }}` before constructing `oci://ghcr.io/<owner>/<repo>/helm` (OCI rejects uppercase characters like `PolecatWorks`).
+
+### 3. Docker Buildx GHA Cache
+- Always pair `cache-from: type=gha,scope=<image>-<arch>` with `cache-to: type=gha,scope=<image>-<arch>,mode=max`; otherwise the cache is never populated.
+
+### 4. Self-Hosted `polecatworks-runner` Integration Tests
+- `polecatworks-runner` is minimal and does not pre-install `garden`, `kubectl`, or `helm`. Install them in the job (`azure/setup-kubectl@v4`, `azure/setup-helm@v4`, and Garden tarball) and configure the in-cluster `kubeconfig`.
+- Pass `PR_NUMBER`, `GARDEN_KUBECONTEXT=local`, `GHCR_TOKEN=${{ secrets.GITHUB_TOKEN }}`, and `GHCR_USER=${{ github.actor }}` to `garden test` so `ghcr-external-secret` populates `ghcr-secret` with valid pull credentials.
+
+### 5. Branch Rulesets & Required Status Checks
+- Required status checks from GitHub Actions workflows must have their source set to **GitHub Actions** (not **GitHub Merge Queue**); otherwise PRs are marked `BLOCKED` before they can enter the merge queue.
