@@ -17,6 +17,7 @@ on:
 
 jobs:
   run-tests:
+    if: github.event_name == 'merge_group'
     runs-on: polecatworks-runner
     permissions:
       contents: write
