@@ -8,7 +8,23 @@ on:
         type: string
 
 jobs:
+  check-paths:
+    runs-on: ubuntu-24.04
+    outputs:
+      changed: ${{ steps.filter.outputs.changed }}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: dorny/paths-filter@v3
+        id: filter
+        with:
+          filters: |
+            changed:
+              - '${{ inputs.chart_path }}/**'
+              - '.github/workflows/pr-push.yaml'
+
   helm-test:
+    needs: check-paths
+    if: needs.check-paths.outputs.changed == 'true'
     runs-on: ubuntu-24.04
     steps:
       - uses: actions/checkout@v4

@@ -20,7 +20,23 @@ on:
         default: "npm run build"
 
 jobs:
+  check-paths:
+    runs-on: ubuntu-24.04
+    outputs:
+      changed: ${{ steps.filter.outputs.changed }}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: dorny/paths-filter@v3
+        id: filter
+        with:
+          filters: |
+            changed:
+              - '${{ inputs.working_dir }}/**'
+              - '.github/workflows/pr-push.yaml'
+
   test-and-build:
+    needs: check-paths
+    if: needs.check-paths.outputs.changed == 'true'
     runs-on: ubuntu-24.04
     defaults:
       run:

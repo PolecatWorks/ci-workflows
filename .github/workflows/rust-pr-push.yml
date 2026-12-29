@@ -36,8 +36,23 @@ on:
         default: "-- --test-threads=1"
 
 jobs:
+  check-paths:
+    runs-on: ubuntu-24.04
+    outputs:
+      changed: ${{ steps.filter.outputs.changed }}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: dorny/paths-filter@v3
+        id: filter
+        with:
+          filters: |
+            changed:
+              - '${{ inputs.working_dir }}/**'
+              - '.github/workflows/pr-push.yaml'
+
   lint:
-    if: inputs.run_fmt || inputs.run_clippy
+    needs: check-paths
+    if: needs.check-paths.outputs.changed == 'true' && (inputs.run_fmt || inputs.run_clippy)
     runs-on: ubuntu-24.04
     defaults:
       run:
@@ -58,7 +73,8 @@ jobs:
         run: cargo clippy --all-targets --all-features -- -D warnings
 
   test-without-db:
-    if: inputs.postgres_image == ''
+    needs: check-paths
+    if: needs.check-paths.outputs.changed == 'true' && inputs.postgres_image == ''
     runs-on: ubuntu-24.04
     defaults:
       run:
@@ -73,7 +89,8 @@ jobs:
         run: cargo test ${{ inputs.test_args }}
 
   test-with-db:
-    if: inputs.postgres_image != ''
+    needs: check-paths
+    if: needs.check-paths.outputs.changed == 'true' && inputs.postgres_image != ''
     runs-on: ubuntu-24.04
     defaults:
       run:
