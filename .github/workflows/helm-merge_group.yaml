@@ -31,3 +31,5 @@ jobs:
           chart-folder: ${{ inputs.chart_path }}
           registry-url: oci://ghcr.io/${{ github.repository }}/helm
           useOCIRegistry: true
+          username: ${{ github.actor }}
+          password: ${{ secrets.GITHUB_TOKEN }}
