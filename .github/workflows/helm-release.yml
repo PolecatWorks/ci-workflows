@@ -33,5 +33,6 @@ jobs:
         run: echo "${{ secrets.GITHUB_TOKEN }}" | helm registry login ghcr.io -u "${{ github.actor }}" --password-stdin
       - name: Push Helm chart
         run: |
+          REPO_LOWER=$(echo "${{ github.repository }}" | tr '[:upper:]' '[:lower:]')
           helm package ${{ inputs.chart_path }} --destination /tmp/helm-pkg
-          helm push /tmp/helm-pkg/*.tgz oci://ghcr.io/${{ github.repository }}/helm
+          helm push /tmp/helm-pkg/*.tgz oci://ghcr.io/${REPO_LOWER}/helm
