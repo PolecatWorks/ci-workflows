@@ -109,7 +109,7 @@ jobs:
           retention-days: 7
 
       - name: Deploy HTML report to gh-pages
-        if: always() && hashFiles('integration-tests/reports/**') != ''
+        if: always()
         uses: peaceiris/actions-gh-pages@v4
         with:
           github_token: ${{ secrets.GITHUB_TOKEN }}
