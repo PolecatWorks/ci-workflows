@@ -121,3 +121,16 @@ jobs:
         run: |
           garden cleanup namespace --env pr || true
           kubectl delete namespace "${{ steps.pr.outputs.namespace }}" --ignore-not-found --wait=false
+
+  tests-complete:
+    needs: [run-tests]
+    if: always()
+    runs-on: ubuntu-24.04
+    steps:
+      - name: Verify integration tests
+        run: |
+          if [ "${{ needs.run-tests.result }}" != "success" ] && [ "${{ needs.run-tests.result }}" != "skipped" ]; then
+            echo "Integration tests failed (result: ${{ needs.run-tests.result }})"
+            exit 1
+          fi
+          echo "All integration tests passed."
