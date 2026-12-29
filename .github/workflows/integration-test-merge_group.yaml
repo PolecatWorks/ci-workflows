@@ -91,6 +91,11 @@ jobs:
             --dry-run=client -o yaml | kubectl apply -f -
 
       - name: Run Garden integration tests
+        env:
+          PR_NUMBER: ${{ steps.pr.outputs.number }}
+          GARDEN_KUBECONTEXT: local
+          GHCR_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          GHCR_USER: ${{ github.actor }}
         run: garden test --env pr --var pr-number="${{ steps.pr.outputs.number }}" ${{ inputs.garden_vars }}
 
       - name: Upload Robot Framework artifacts
