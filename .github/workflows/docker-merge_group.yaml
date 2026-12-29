@@ -84,6 +84,7 @@ jobs:
           platforms: ${{ matrix.platform }}
           outputs: type=image,name=${{ inputs.image_name }},push-by-digest=true,name-canonical=true,push=true
           cache-from: type=gha,scope=${{ inputs.image_name }}-${{ matrix.arch }}
+          cache-to: type=gha,scope=${{ inputs.image_name }}-${{ matrix.arch }},mode=max
       - name: Export digest
         run: |
           mkdir -p /tmp/digests
