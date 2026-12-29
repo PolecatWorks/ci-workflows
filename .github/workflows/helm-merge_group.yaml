@@ -26,10 +26,6 @@ jobs:
       - name: Log in to GHCR
         run: echo "${{ secrets.GITHUB_TOKEN }}" | helm registry login ghcr.io -u "${{ github.actor }}" --password-stdin
       - name: Push Helm chart
-        uses: bsord/helm-push@v4
-        with:
-          chart-folder: ${{ inputs.chart_path }}
-          registry-url: oci://ghcr.io/${{ github.repository }}/helm
-          useOCIRegistry: true
-          username: ${{ github.actor }}
-          password: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          helm package ${{ inputs.chart_path }} --destination /tmp/helm-pkg
+          helm push /tmp/helm-pkg/*.tgz oci://ghcr.io/${{ github.repository }}/helm
