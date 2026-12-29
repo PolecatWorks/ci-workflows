@@ -34,5 +34,6 @@ jobs:
       - name: Push Helm chart
         uses: bsord/helm-push@v4
         with:
-          chart: ${{ inputs.chart_path }}
-          registry: oci://ghcr.io/${{ github.repository }}/helm
+          chart-folder: ${{ inputs.chart_path }}
+          registry-url: oci://ghcr.io/${{ github.repository }}/helm
+          useOCIRegistry: true
