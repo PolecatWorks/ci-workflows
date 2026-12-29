@@ -25,6 +25,48 @@ jobs:
     steps:
       - uses: actions/checkout@v4
 
+      - name: Install Garden
+        run: |
+          ARCH=$(uname -m)
+          if [ "$ARCH" = "aarch64" ] || [ "$ARCH" = "arm64" ]; then
+            GARDEN_ARCH="arm64"
+          else
+            GARDEN_ARCH="amd64"
+          fi
+          GARDEN_VERSION="0.13.35"
+          LATEST_VERSION=$(curl -sL -H "Authorization: Bearer ${{ secrets.GITHUB_TOKEN }}" https://api.github.com/repos/garden-io/garden/releases/latest | jq -r .tag_name | sed 's/v//' || echo "")
+          if [ -n "$LATEST_VERSION" ] && [ "$LATEST_VERSION" != "null" ]; then
+            GARDEN_VERSION=$LATEST_VERSION
+          fi
+          for i in 1 2 3 4 5; do
+            if curl -sSL -f "https://github.com/garden-io/garden/releases/download/${GARDEN_VERSION}/garden-${GARDEN_VERSION}-linux-${GARDEN_ARCH}.tar.gz" -o garden.tar.gz; then
+              break
+            fi
+            sleep 10
+          done
+          tar xzf garden.tar.gz
+          echo "$(pwd)/linux-${GARDEN_ARCH}" >> "$GITHUB_PATH"
+          chmod +x "$(pwd)/linux-${GARDEN_ARCH}/garden"
+
+      - name: Set up kubectl
+        uses: azure/setup-kubectl@v4
+        with:
+          version: "latest"
+
+      - name: Configure Kubeconfig
+        run: |
+          kubectl config set-cluster local --server=https://kubernetes.default.svc --certificate-authority=/var/run/secrets/kubernetes.io/serviceaccount/ca.crt
+          kubectl config set-credentials runner --token=$(cat /var/run/secrets/kubernetes.io/serviceaccount/token)
+          kubectl config set-context local --cluster=local --user=runner
+          kubectl config use-context local
+
+      - name: Set up Helm
+        uses: azure/setup-helm@v4
+        env:
+          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        with:
+          version: "latest"
+
       - name: Determine PR number
         id: pr
         run: |
