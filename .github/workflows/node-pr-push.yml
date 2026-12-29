@@ -46,9 +46,13 @@ jobs:
       - uses: actions/setup-node@v4
         with:
           node-version: ${{ inputs.node_version }}
+          registry-url: 'https://npm.pkg.github.com'
+          scope: '@polecatworks'
           cache: npm
           cache-dependency-path: ${{ inputs.working_dir }}/package-lock.json
       - name: Install dependencies
+        env:
+          NODE_AUTH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
         run: npm ci
       - name: Run tests
         if: inputs.test_command != ''
