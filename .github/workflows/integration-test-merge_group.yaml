@@ -99,6 +99,14 @@ jobs:
           GHCR_USER: ${{ github.actor }}
         run: garden test --env pr --var pr-number="${{ steps.pr.outputs.number }}" ${{ inputs.garden_vars }}
 
+      - name: Extract Test Results
+        if: always()
+        run: |
+          mkdir -p integration-tests/reports
+          if [ -z "$(ls -A integration-tests/reports)" ]; then
+            kubectl cp "${{ steps.pr.outputs.namespace }}/robot-test-runner:/tmp/reports/." integration-tests/reports/ || true
+          fi
+
       - name: Deploy HTML report to gh-pages
         id: deploy-pages
         if: always()
