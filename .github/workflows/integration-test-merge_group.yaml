@@ -130,9 +130,13 @@ jobs:
           The integration test run has finished. You can view the full HTML report here:
 
           🔗 **<a href=\"${REPORT_URL}\" target=\"_blank\">View Test Report</a>**"
-          EXISTING_COMMENT=$(gh pr view "${{ steps.pr.outputs.number }}" --json comments --jq ".comments[] | select(.body | contains(\"${REPORT_URL}\")) | .id" | head -n 1 || true)
+          COMMENTS_URL="https://api.github.com/repos/${{ github.repository }}/issues/${{ steps.pr.outputs.number }}/comments"
+          EXISTING_COMMENT=$(curl -sSf -H "Authorization: Bearer ${GH_TOKEN}" "$COMMENTS_URL" | jq -r ".[] | select(.body | contains(\"${REPORT_URL}\")) | .id" | head -n 1 || true)
           if [ -z "$EXISTING_COMMENT" ]; then
-            gh pr comment "${{ steps.pr.outputs.number }}" --body "$COMMENT_BODY"
+            jq -n --arg body "$COMMENT_BODY" '{body: $body}' | curl -sSf -X POST \
+              -H "Authorization: Bearer ${GH_TOKEN}" \
+              -H "Accept: application/vnd.github+json" \
+              -d @- "$COMMENTS_URL" > /dev/null
           fi
 
       - name: Tear down Garden environment and namespace
