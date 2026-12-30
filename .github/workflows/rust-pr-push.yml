@@ -34,6 +34,10 @@ on:
         required: false
         type: string
         default: "-- --test-threads=1"
+      setup_command:
+        required: false
+        type: string
+        default: ""
 
 jobs:
   check-paths:
@@ -85,6 +89,9 @@ jobs:
       - uses: Swatinem/rust-cache@v2
         with:
           workspaces: ${{ inputs.working_dir }}
+      - name: Run setup command
+        if: inputs.setup_command != ''
+        run: ${{ inputs.setup_command }}
       - name: Run tests
         run: cargo test ${{ inputs.test_args }}
 
@@ -117,6 +124,9 @@ jobs:
       - uses: Swatinem/rust-cache@v2
         with:
           workspaces: ${{ inputs.working_dir }}
+      - name: Run setup command
+        if: inputs.setup_command != ''
+        run: ${{ inputs.setup_command }}
       - name: Run tests
         run: cargo test ${{ inputs.test_args }}
 
