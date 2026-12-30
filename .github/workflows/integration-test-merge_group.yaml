@@ -122,7 +122,7 @@ jobs:
         env:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
         run: |
-          REPO_NAME=$(echo "${{ github.repository }}" | cut -d'/' -f2 | tr '[:upper:]' '[:lower:]')
+          REPO_NAME=$(echo "${{ github.repository }}" | cut -d'/' -f2)
           OWNER_NAME=$(echo "${{ github.repository_owner }}" | tr '[:upper:]' '[:lower:]')
           REPORT_URL="https://${OWNER_NAME}.github.io/${REPO_NAME}/pr/${{ steps.pr.outputs.number }}/log.html"
           COMMENT_BODY="### 🤖 Robot Framework Test Results
