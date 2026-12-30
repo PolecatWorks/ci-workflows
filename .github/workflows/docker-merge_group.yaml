@@ -136,6 +136,13 @@ jobs:
           password: ${{ secrets.GITHUB_TOKEN }}
       - name: Create multi-arch SHA manifest
         run: |
-          docker buildx imagetools create \
-            -t "${{ inputs.image_name }}:sha-${{ needs.check-image.outputs.content_sha }}" \
-            $(printf '${{ inputs.image_name }}@sha256:%s ' $(ls /tmp/digests))
+          for i in 1 2 3 4 5; do
+            if docker buildx imagetools create \
+              -t "${{ inputs.image_name }}:sha-${{ needs.check-image.outputs.content_sha }}" \
+              $(printf '${{ inputs.image_name }}@sha256:%s ' $(ls /tmp/digests)); then
+              exit 0
+            fi
+            echo "imagetools create failed (attempt $i/5), retrying in 5s..."
+            sleep 5
+          done
+          exit 1
