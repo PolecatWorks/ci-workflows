@@ -17,16 +17,17 @@ sequenceDiagram
     participant Main as main Branch / Tag
 
     Dev->>PR: Open PR
-    PR->>PR: ci.yml (rust-ci / node-ci: fmt, clippy, unit tests)
-    PR->>PR: helm-ci-pr.yml (helm lint)
+    PR->>PR: pr-push.yaml (rust-pr-push / node-pr-push / helm-pr-push)
+    PR->>PR: merge_group.yaml (skips build/integration on PR, reports tests-complete)
     Dev->>MQ: Add PR to Merge Queue
-    MQ->>MQ: skip-merge-queue.yml (stubs PR checks)
+    MQ->>MQ: pr-push.yaml (runs unit/lint checks)
     MQ->>GHCR: docker-merge_group.yaml (runs tests in Dockerfile,<br/>builds amd64+arm64, pushes :sha-CONTENT_SHA)
-    MQ->>K8s: integration-test.yaml (Garden + Robot Framework<br/>in ephemeral pr-N namespace, publishes gh-pages report)
+    MQ->>GHCR: helm-merge_group.yaml (pushes -main-timestamp-sha OCI chart)
+    MQ->>K8s: integration-test-merge_group.yaml (Garden + Robot Framework<br/>in ephemeral pr-N namespace, deploys gh-pages, comments PR via REST API)
     MQ->>Main: Merge to main
-    Main->>GHCR: docker-merge_group.yaml (retags :sha-CONTENT_SHA -> :main, :latest)
-    Main->>K8s: docker-merge_group.yaml (rollout-dev: kubectl rollout restart)
-    Main->>GHCR: helm-merge_group.yaml (pushes -main-timestamp-sha OCI chart)
+    Main->>GHCR: docker-merge_branch.yaml (retags :sha-CONTENT_SHA -> :main, :latest)
+    Main->>K8s: docker-merge_branch.yaml (rollout-dev: setup-kubectl + rollout restart)
+    Main->>Main: fluxcd-merge_branch.yaml (updates FluxCD manifests)
     Dev->>Main: Push SemVer tag (e.g. 1.2.3)
     Main->>GHCR: docker-release.yml (retags :sha-CONTENT_SHA -> :1.2.3)
     Main->>GHCR: helm-release.yml (pushes :1.2.3 OCI chart)
