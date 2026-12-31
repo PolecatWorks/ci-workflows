@@ -122,6 +122,7 @@ jobs:
     permissions:
       contents: read
       packages: write
+      pull-requests: write
     steps:
       - uses: actions/download-artifact@v6
         with:
@@ -146,3 +147,28 @@ jobs:
             sleep 5
           done
           exit 1
+      - name: Comment PR with pushed image
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          PR_NUM=$(echo "${{ github.event.merge_group.head_ref }}" | grep -oE '[0-9]+' | head -1 || true)
+          if [ -z "$PR_NUM" ] || [ "$PR_NUM" = "0" ]; then
+            echo "Could not determine PR number from '${{ github.event.merge_group.head_ref }}', skipping comment."
+            exit 0
+          fi
+          FULL_IMAGE="${{ inputs.image_name }}:sha-${{ needs.check-image.outputs.content_sha }}"
+          COMMENT_BODY="### 🐳 Container Image Pushed
+
+          \`${FULL_IMAGE}\`
+
+          \`\`\`bash
+          docker pull ${FULL_IMAGE}
+          \`\`\`"
+          COMMENTS_URL="https://api.github.com/repos/${{ github.repository }}/issues/${PR_NUM}/comments"
+          EXISTING_COMMENT=$(curl -sSf -H "Authorization: Bearer ${GH_TOKEN}" "$COMMENTS_URL" | jq -r ".[] | select(.body | contains(\"${FULL_IMAGE}\")) | .id" | head -n 1 || true)
+          if [ -z "$EXISTING_COMMENT" ]; then
+            jq -n --arg body "$COMMENT_BODY" '{body: $body}' | curl -sSf -X POST \
+              -H "Authorization: Bearer ${GH_TOKEN}" \
+              -H "Accept: application/vnd.github+json" \
+              -d @- "$COMMENTS_URL" > /dev/null
+          fi
