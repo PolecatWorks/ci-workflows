@@ -157,9 +157,18 @@ jobs:
             exit 0
           fi
           FULL_IMAGE="${{ inputs.image_name }}:sha-${{ needs.check-image.outputs.content_sha }}"
+          IMAGE_SIZE=$(docker manifest inspect -v "$FULL_IMAGE" 2>/dev/null | jq -r '
+            (if type == "array" then . else [.] end)
+            | map(
+                (.Descriptor.platform.architecture // "unknown") + ": " +
+                ((([.SchemaV2Manifest.config.size // 0] + [(.SchemaV2Manifest.layers // [])[].size]) | add / 1048576 * 10 | round / 10) | tostring) + " MB"
+              )
+            | join(", ")
+          ' || echo "unknown")
           COMMENT_BODY="### 🐳 Container Image Pushed
 
           \`${FULL_IMAGE}\`
+          **Size:** ${IMAGE_SIZE}
 
           \`\`\`bash
           docker pull ${FULL_IMAGE}
